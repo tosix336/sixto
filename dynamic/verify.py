@@ -20,6 +20,7 @@ import io
 import json
 import os
 import re
+import secrets
 import shutil
 import sys
 import tempfile
@@ -29,6 +30,19 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gen  # noqa: E402
+
+
+def default_master():
+    env = (os.environ.get("AIMD_MASTER") or "").strip()
+    if env:
+        return env
+    path = os.environ.get("AIMD_MASTER_FILE") or os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "master.key")
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip() or gen.DEFAULT_MASTER
+    except OSError:
+        return gen.DEFAULT_MASTER
 
 
 def plugin_flag(token, master):
@@ -65,7 +79,7 @@ def log_salt(log_bytes):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--master", default=gen.DEFAULT_MASTER)
+    ap.add_argument("--master", default=default_master())
     ap.add_argument("--url", default="")
     ap.add_argument("--token", default="team-1")
     args = ap.parse_args()
@@ -114,7 +128,14 @@ def main():
         assert plugin_flag(tok, m) == gen.team_flag(tok, m), "插件公式与 gen 不一致: " + tok
     print("[3] ok CTFd 插件公式 == gateway 生成公式")
 
-    # --- 4. 可选：联调运行中的 gateway ---
+    # --- 4. 启动即随机：换 run secret，同一队伍的 flag/salt 必须全变 ---
+    s1, s2 = secrets.token_hex(32), secrets.token_hex(32)
+    assert gen.team_flag("team-1", s1) != gen.team_flag("team-1", s2)
+    assert gen.team_salt("team-1", s1) != gen.team_salt("team-1", s2)
+    assert plugin_flag("team-1", s1) == gen.team_flag("team-1", s1)
+    print("[4] ok 换 run secret -> 同队 flag/salt 全变（启动即随机）")
+
+    # --- 5. 可选：联调运行中的 gateway ---
     if args.url:
         qs = urllib.parse.urlencode({"token": args.token})
         blob = urllib.request.urlopen("%s/issue?%s" % (args.url.rstrip("/"), qs),
@@ -147,7 +168,7 @@ def main():
                                          headers={"Content-Type": "application/json"})
             res = json.loads(urllib.request.urlopen(req, timeout=15).read().decode())
             assert res.get("correct") is True, "gateway /check 判定失败"
-            print("[4] ok gateway 全链路:", got)
+            print("[5] ok gateway 全链路:", got)
         finally:
             shutil.rmtree(td, ignore_errors=True)
 

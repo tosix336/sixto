@@ -2,6 +2,8 @@
 outbox/
 dist/outbox/
 dynamic/packs/
+master.key
+dynamic/master.key
 
 # Python
 __pycache__/

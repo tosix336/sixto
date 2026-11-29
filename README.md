@@ -79,29 +79,37 @@ print(base64.b64decode(frag["1"] + frag["2"]).decode())
 
 ---
 
-## 四、动态 flag（per-team）
+## 四、动态 flag（per-team + 启动即随机）
 
 ### 派生规则
 
 ```
-token = "team-<队伍ID>"        （个人赛 "user-<用户ID>"）
-salt  = "s3cr3t-" + HMAC-SHA256(AIMD_MASTER, "salt:" + token)[:8]
-flag  = "flag{"   + HMAC-SHA256(AIMD_MASTER, "flag:" + token)[:24] + "}"
+token      = "team-<队伍ID>"     （个人赛 "user-<用户ID>"）
+run_secret = gateway.py 每次启动时 secrets.token_hex(32) 现场随机生成
+salt       = "s3cr3t-" + HMAC-SHA256(run_secret, "salt:" + token)[:8]
+flag       = "flag{"   + HMAC-SHA256(run_secret, "flag:" + token)[:24] + "}"
 ```
 
 - 每队的 `salt` 不同 → 投递器密文不同 → **附件互不通用**；
 - 每队的 `flag` 不同 → **抄别人的 flag 交上去不得分**；
-- `AIMD_MASTER` 只存在于服务端，选手拿不到 → 不做题就算不出 flag。
+- `run_secret` 每次启动重掷 → **重启一次，全场 flag 立即作废重发**；
+- secret 只存在于服务端 → 不做题就算不出 flag。
 
 ### 跑起来
 
 ```bash
 cd dynamic
-export AIMD_MASTER='换成一把 64 位随机串'      # 上线必须改
-python gateway.py                             # 默认 0.0.0.0:8000
+python gateway.py            # 不用配任何东西，启动即生成随机 run secret
+                             # 默认 0.0.0.0:8000，secret 落在 ./master.key
 
 # 另一个窗口：模拟选手做题 + 判分
 python solve.py --token team-1 --url http://127.0.0.1:8000
+```
+
+想固定下来（调试、录屏、复现题目）才需要设环境变量：
+
+```bash
+AIMD_MASTER='固定的 64 位随机串' python gateway.py
 ```
 
 网关端点：
@@ -116,21 +124,22 @@ python solve.py --token team-1 --url http://127.0.0.1:8000
 ### 接 CTFd
 
 1. 把 `dynamic/ctfd_plugin/aimaldrop_dynflag/` 拷进 `CTFd/plugins/`；
-2. CTFd 进程设置同一个 `AIMD_MASTER`，重启；
+2. CTFd 进程设 `AIMD_MASTER_FILE`，指向 gateway 写出的 `master.key`（两个容器挂同一个卷）；
 3. 建题时 flag 填占位串 `AIMD_DYNAMIC`，插件在选手提交时按身份派生比对；
 4. 题目描述里给出取包地址：`http://<gateway>:8000/issue?token=team-<队伍ID>`。
 
+插件**每次校验都重读 secret 文件**，所以 gateway 重启后 flag 自动换新，CTFd 不需要跟着重启。
 细节见 [dynamic/ctfd_plugin/README.md](dynamic/ctfd_plugin/README.md)。不用 CTFd 的平台直接调 `/check` 判分即可。
 
 ### 验收
 
 ```bash
-python dynamic/verify.py                     # 离线四条不变量
-python dynamic/verify.py --master "$AIMD_MASTER" \
-       --url http://127.0.0.1:8000 --token team-1   # 联调网关全链路
+python dynamic/verify.py                        # 离线五条不变量
+python dynamic/verify.py --url http://127.0.0.1:8000 --token team-1   # 联调网关全链路
 ```
 
-覆盖：不同 token 派生不同材料 / 交叉解密必须失败 / log 能拼回 salt / CTFd 插件公式与生成公式一致 / 网关发的包解出的 flag 能通过 `/check`。
+覆盖：不同 token 派生不同材料 / 交叉解密必须失败 / log 能拼回 salt / 插件公式一致 /
+换 run secret 后同队 flag 全变 / 网关发的包解出的 flag 能通过 `/check`。
 
 ---
 
@@ -149,9 +158,10 @@ dist/                     静态版附件源文件
 
 dynamic/                  动态 flag 版
   gen.py                  per-team 生成器（库 + CLI）
-  gateway.py              发附件 + 判分，纯标准库
+  gateway.py              发附件 + 判分，纯标准库；启动随机生成 run secret
+  master.key              运行时生成，已 gitignore（别提交！）
   solve.py                选手视角自动化（含网关校验）
-  verify.py               四条不变量验收
+  verify.py               五条不变量验收
   challenge.dynamic.yml   动态版 CTFd 导入配置
   ctfd_plugin/
     README.md             插件安装与安全模型
@@ -171,7 +181,7 @@ python gen.py --team demo-a --out packs/demo-a   # 单队材料
 python verify.py                                 # 动态版验收
 ```
 
-静态版改题只需动 `gen.py` 顶部三个常量；动态版改题只需换 `AIMD_MASTER`（所有队伍材料随之全变）。
+静态版改题只需动 `gen.py` 顶部三个常量；动态版**什么都不用改**——每次重启 gateway 就自动换一套随机 secret，全场 flag 重新洗牌。
 
 想加难度的三个旋钮：
 

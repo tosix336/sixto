@@ -26,7 +26,8 @@ description: |
   **任务**：顺着攻击者的链路把样本真正投递出来，拿到本队 flag，回平台提交。
   提交格式 `flag{...}`，解包后全程离线，Python 3.8+。
 
-  > 需要部署 `gateway.py` 与本仓库的 CTFd 插件 `aimaldrop_dynflag` 才能判分。
+  > 本题的 flag 与附件由服务启动时现场随机生成，**服务每次重启都会换一批**，
+  > 重启后请重新取包。判分需要部署 `gateway.py` + CTFd 插件 `aimaldrop_dynflag`。
 
 flags:
   - type: static

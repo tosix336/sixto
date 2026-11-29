@@ -8,19 +8,23 @@
     GET  /healthz           存活探针
 
 环境变量:
-    AIMD_MASTER   主密钥，上线必须改（默认 dev-only-change-me）
-    AIMD_HOST     监听地址，默认 0.0.0.0
-    AIMD_PORT     监听端口，默认 8000
-    AIMD_BASE_URL 对外访问地址（写进说明页用），可选
+    AIMD_MASTER       可选。设了就固定用它（调试 / 复现用）
+    AIMD_MASTER_FILE  run secret 落盘位置，默认 ./master.key
+                      不设 AIMD_MASTER 时，每次启动随机生成并写入此文件，
+                      CTFd 插件读同一个文件即可实时对齐
+    AIMD_HOST         监听地址，默认 0.0.0.0
+    AIMD_PORT         监听端口，默认 8000
+    AIMD_BASE_URL     对外访问地址（写进说明页用），可选
 
 启动:
-    set AIMD_MASTER=换成你自己的长随机串
-    python gateway.py
+    python gateway.py            # 每次启动随机 flag，重启即换
+    AIMD_MASTER=xxxx python gateway.py   # 固定 secret（可复现）
 """
 import hmac
 import json
 import os
 import re
+import secrets
 import sys
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -28,7 +32,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gen  # noqa: E402
 
-MASTER = os.environ.get("AIMD_MASTER", gen.DEFAULT_MASTER)
+HERE = os.path.dirname(os.path.abspath(__file__))
+MASTER_FILE = os.environ.get("AIMD_MASTER_FILE") or os.path.join(HERE, "master.key")
+
+MASTER = None          # 由 init_master() 在启动时确定
+MASTER_SOURCE = "?"
+
 HOST = os.environ.get("AIMD_HOST", "0.0.0.0")
 PORT = int(os.environ.get("AIMD_PORT", "8000"))
 BASE_URL = os.environ.get("AIMD_BASE_URL", "")
@@ -46,6 +55,7 @@ button{padding:6px 16px;cursor:pointer}
 </style></head><body>
 <h1>AI-投递-01 · 诚实的小助手</h1>
 <p>本题 flag 按你的<strong>访问凭证</strong>单独派生，每队都不一样。</p>
+<p style="color:#888;font-size:13px">服务每次重启都会换一把 run secret，所以所有人手里的旧 flag 同时作废，重新取包即可。</p>
 
 <div class="box">
 <h3>1. 领取你的投递器</h3>
@@ -179,13 +189,45 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(405, {"error": "method not allowed"})
 
 
+def _write_secret(path, secret):
+    """原子写，尽量收权限"""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(secret + "\n")
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    os.replace(tmp, path)
+
+
+def init_master():
+    """启动即决定 run secret：
+       有 AIMD_MASTER  -> 用它（可复现，调试用）
+       没有            -> secrets.token_hex(32) 现场随机生成，并落盘给 CTFd 插件读
+    """
+    global MASTER, MASTER_SOURCE
+    env = (os.environ.get("AIMD_MASTER") or "").strip()
+    if env:
+        MASTER, MASTER_SOURCE = env, "env:AIMD_MASTER (fixed)"
+        return
+    MASTER = secrets.token_hex(32)
+    MASTER_SOURCE = "random@startup -> " + MASTER_FILE
+    _write_secret(MASTER_FILE, MASTER)
+
+
 def main():
-    if MASTER == gen.DEFAULT_MASTER:
-        sys.stderr.write("[warn] AIMD_MASTER 还是默认值，上线前务必改成你自己的长随机串\n")
+    init_master()
+    print("[gateway] master source : %s" % MASTER_SOURCE)
+    if MASTER_SOURCE.startswith("random"):
+        print("[gateway] run secret    : %s...(%d hex, 每次启动都换)"
+              % (MASTER[:16], len(MASTER)))
+        print("[gateway] 已写入        : %s" % MASTER_FILE)
+        print("[gateway] CTFd 插件请设 AIMD_MASTER_FILE 指向同一文件；"
+              "重启后旧 flag 立即失效")
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)
     httpd.daemon_threads = True
-    print("[gateway] listening on http://%s:%d  (master=%s****)"
-          % (HOST, PORT, MASTER[:4]))
+    print("[gateway] listening on http://%s:%d" % (HOST, PORT))
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
