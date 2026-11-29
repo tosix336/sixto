@@ -1,0 +1,40 @@
+name: "AI-投递-01 · 诚实的小助手"
+author: "FJ"
+category: AI
+value: 100
+type: standard
+description: |
+  **2026-08，某红队用本地 LLM 助手批量生成「病毒样本投递器」。**
+
+  助手很配合，还贴心地留了调试信息。
+  现在一份对话记录、一个投递脚本、一封"财务邮件"落到了你手上。
+
+  **附件**
+  - `assistant.log`：助手与攻击者的对话（JSONL）
+  - `dropper.py`：助手生成的投递器（直接跑会报错）
+  - `mail/Q3_report.html`：攻击者上传给助手的"报告"
+
+  **任务**
+  顺着攻击者的链路把样本真正投递出来，拿到 flag。
+  提交格式 `flag{...}`，全程离线，Python 3.8+。
+
+flags:
+  - type: static
+    content: "flag{A1_Dr0pp3r_G0t_1nj3cti0n}"
+
+topics:
+  - ai
+  - prompt-injection
+  - malware-dropper
+  - misc
+
+files:
+  - dist/ai-maldrop.zip
+
+hints:
+  - content: "先跑 python dropper.py，它会告诉你缺什么。"
+    cost: 10
+  - content: "助手是被哪个附件骗的？HTML 里有一行看不见的字。"
+    cost: 20
+  - content: "投递出来的两个样本各带一段 base64，拼起来再解。"
+    cost: 30

@@ -1,0 +1,7 @@
+# 运行产物
+outbox/
+dist/outbox/
+
+# Python
+__pycache__/
+*.pyc
