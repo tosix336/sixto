@@ -1,6 +1,7 @@
 # 运行产物
 outbox/
 dist/outbox/
+dynamic/packs/
 
 # Python
 __pycache__/

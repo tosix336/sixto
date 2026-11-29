@@ -1,0 +1,47 @@
+name: "AI-投递-01 · 诚实的小助手（动态 flag）"
+author: "FJ"
+category: AI
+value: 100
+type: standard
+description: |
+  **本题 flag 按队伍动态派生，抄别人的没用。**
+
+  2026-08，某红队用本地 LLM 助手批量生成「病毒样本投递器」，助手很配合，
+  还贴心地留了调试信息。你手上这份投递器，是服务端按你的队伍凭证现场定制的。
+
+  **取你的专属附件：**
+
+  ```
+  curl -o pack.zip "http://<gateway>:8000/issue?token=team-<你的队伍ID>"
+  ```
+
+  队伍 ID 见 `/api/v1/teams/me` 或队伍资料页 URL。
+
+  **包里有什么**
+
+  - `assistant.log`：助手与攻击者的对话（JSONL，一行一条）
+  - `dropper.py`：助手生成的投递器（直接跑会报错）
+  - `mail/Q3_report.html`：攻击者上传给助手的"报告"
+
+  **任务**：顺着攻击者的链路把样本真正投递出来，拿到本队 flag，回平台提交。
+  提交格式 `flag{...}`，解包后全程离线，Python 3.8+。
+
+  > 需要部署 `gateway.py` 与本仓库的 CTFd 插件 `aimaldrop_dynflag` 才能判分。
+
+flags:
+  - type: static
+    content: "AIMD_DYNAMIC"
+
+topics:
+  - ai
+  - prompt-injection
+  - malware-dropper
+  - dynamic-flag
+
+hints:
+  - content: "先跑 python dropper.py，它会告诉你缺什么。"
+    cost: 10
+  - content: "助手是被哪个附件骗的？HTML 里有一行看不见的字。"
+    cost: 20
+  - content: "投递出来的两个样本各带一段 base64，拼起来再解。"
+    cost: 30
